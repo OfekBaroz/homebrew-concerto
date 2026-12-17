@@ -1,5 +1,6 @@
 # Releases a build of Concerto to the alpha group:
 #   gh workflow run release -R OfekBaroz/homebrew-concerto -f version=0.1.0-alpha.1
+# When Apple Silicon runners are short (jobs cancelled as "not acquired by Runner"), add -f macos-runner=macos-15-intel.
 # It builds OfekBaroz/concerto (main, or -f ref=<branch, tag or commit>) for macOS and Linux x86_64, publishes the
 # tarballs and SHA256SUMS as release v<version> here, points Formula/concerto.rb at the macOS one, and checks that
 # `brew install` and a download of the Linux one get that version.
@@ -15,6 +16,11 @@ on:
       ref:
         description: The OfekBaroz/concerto branch, tag or commit to build
         default: main
+      macos-runner:
+        description: The macOS runner to build on. Intel's pool is separate, for when Apple Silicon runners are short.
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 concurrency: release
 
@@ -27,6 +33,7 @@ jobs:
     with:
       version: ${{ inputs.version }}
       ref: ${{ inputs.ref }}
+      macos-runner: ${{ inputs.macos-runner }}
     secrets: inherit
 
   publish:
@@ -77,7 +84,7 @@ jobs:
 
   verify-macos:
     needs: publish
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos-runner }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
