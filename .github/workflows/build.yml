@@ -12,6 +12,9 @@ on:
       ref:
         required: true
         type: string
+      macos-runner:
+        type: string
+        default: macos-latest
     outputs:
       commit:
         description: The OfekBaroz/concerto commit that was built
@@ -49,7 +52,7 @@ jobs:
 
   macos:
     needs: source
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos-runner }}
     env:
       COMMIT: ${{ needs.source.outputs.commit }}
       MACOSX_DEPLOYMENT_TARGET: "13.0"

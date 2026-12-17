@@ -9,6 +9,11 @@ on:
       ref:
         description: The OfekBaroz/concerto branch, tag or commit to build
         default: main
+      macos-runner:
+        description: The macOS runner to build on. Intel's pool is separate, for when Apple Silicon runners are short.
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: read
@@ -21,4 +26,5 @@ jobs:
     with:
       version: 0.0.0-check.${{ github.run_number }}
       ref: ${{ inputs.ref || 'main' }}
+      macos-runner: ${{ inputs.macos-runner || 'macos-latest' }}
     secrets: inherit
