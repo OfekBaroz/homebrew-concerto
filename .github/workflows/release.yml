@@ -1,7 +1,8 @@
 # Releases a build of Concerto to the alpha group:
 #   gh workflow run release -R OfekBaroz/homebrew-concerto -f version=0.1.0-alpha.1
-# It builds OfekBaroz/concerto (main, or -f ref=<branch, tag or commit>), publishes the tarball as release
-# v<version> here, points Formula/concerto.rb at it, and checks that `brew install` gets that version.
+# It builds OfekBaroz/concerto (main, or -f ref=<branch, tag or commit>) for macOS and Linux x86_64, publishes the
+# tarballs and SHA256SUMS as release v<version> here, points Formula/concerto.rb at the macOS one, and checks that
+# `brew install` and a download of the Linux one get that version.
 name: release
 run-name: Release ${{ inputs.version }}
 
@@ -42,8 +43,13 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: concerto
+          pattern: concerto-*
+          merge-multiple: true
           path: dist
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: sha256sum concerto-*.tar.gz | tee SHA256SUMS
 
       - name: Refuse a version that was already released
         run: |
@@ -56,7 +62,7 @@ jobs:
         run: |
           prerelease=""
           case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "v$VERSION" "dist/concerto-$VERSION-macos.tar.gz" $prerelease \
+          gh release create "v$VERSION" dist/concerto-*.tar.gz dist/SHA256SUMS $prerelease \
             --target main --title "Concerto $VERSION" --notes "Built from OfekBaroz/concerto@$COMMIT."
 
       - name: Point the formula at the release
@@ -69,7 +75,7 @@ jobs:
           git commit -m "concerto $VERSION"
           git push origin HEAD:main
 
-  verify:
+  verify-macos:
     needs: publish
     runs-on: macos-latest
     env:
@@ -79,3 +85,20 @@ jobs:
         run: |
           brew install ofekbaroz/concerto/concerto
           concerto --version | grep -F "concerto $VERSION ("
+
+  verify-linux:
+    needs: publish
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Download the release as a server would
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl libssl3
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          tarball="concerto-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSLO "$base/$tarball" -O "$base/SHA256SUMS"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf "$tarball"
+          ./concerto --version | grep -F "concerto $VERSION ("

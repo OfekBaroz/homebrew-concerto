@@ -22,3 +22,8 @@ The first time Concerto opens a song in Logic, macOS asks whether your terminal 
 brew upgrade concerto
 brew uninstall concerto
 ```
+
+## On a server
+
+Each release also has a Linux x86_64 build, for `concerto serve` on Ubuntu 22.04 or later:
+`concerto-<version>-x86_64-unknown-linux-gnu.tar.gz`, with the binary at its root, and `SHA256SUMS` to check it.

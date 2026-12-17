@@ -1,5 +1,6 @@
-# Builds Concerto from the private source for Apple Silicon and Intel, installs it with Homebrew from the
-# tarball, and uploads the tarball and its formula. release.yml publishes them; check.yml only builds.
+# Builds Concerto from the private source: one binary for macOS (Apple Silicon and Intel), installed with Homebrew
+# from its tarball to test the formula, and one for Linux x86_64 (servers running `concerto serve`). Uploads the
+# tarballs and the formula. release.yml publishes them; check.yml only builds.
 name: build
 
 on:
@@ -14,21 +15,20 @@ on:
     outputs:
       commit:
         description: The OfekBaroz/concerto commit that was built
-        value: ${{ jobs.build.outputs.commit }}
+        value: ${{ jobs.source.outputs.commit }}
     secrets:
       CONCERTO_DEPLOY_KEY:
         required: true
 
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
-  build:
-    runs-on: macos-latest
+  # Resolves the ref once, so both builds are of the same commit.
+  source:
+    runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.source.outputs.commit }}
-    env:
-      VERSION: ${{ inputs.version }}
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - name: Check the version
         run: |
@@ -38,18 +38,34 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
-
-      - name: Check out the Concerto source
-        uses: actions/checkout@v7
         with:
           repository: OfekBaroz/concerto
           ref: ${{ inputs.ref }}
           ssh-key: ${{ secrets.CONCERTO_DEPLOY_KEY }}
           persist-credentials: false
-          path: src
 
       - id: source
-        run: echo "commit=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: source
+    runs-on: macos-latest
+    env:
+      COMMIT: ${{ needs.source.outputs.commit }}
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the Concerto source
+        uses: actions/checkout@v7
+        with:
+          repository: OfekBaroz/concerto
+          ref: ${{ needs.source.outputs.commit }}
+          ssh-key: ${{ secrets.CONCERTO_DEPLOY_KEY }}
+          persist-credentials: false
+          path: src
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -61,8 +77,6 @@ jobs:
 
       - name: Build for Apple Silicon and Intel
         working-directory: src
-        env:
-          COMMIT: ${{ steps.source.outputs.commit }}
         run: |
           export CONCERTO_VERSION="$VERSION (${COMMIT:0:7})"
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
@@ -99,8 +113,63 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: concerto
+          name: concerto-macos
           path: |
             dist/concerto-*-macos.tar.gz
             dist/concerto.rb
+          if-no-files-found: error
+
+  linux:
+    needs: source
+    runs-on: ubuntu-latest
+    # Ubuntu 22.04's glibc and OpenSSL 3, so the binary runs on Ubuntu 22.04 and later (it links libssl.so.3).
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMMIT: ${{ needs.source.outputs.commit }}
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - name: Install the build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            build-essential ca-certificates curl git libssl-dev openssh-client pkg-config
+
+      - uses: actions/checkout@v7
+
+      - name: Check out the Concerto source
+        uses: actions/checkout@v7
+        with:
+          repository: OfekBaroz/concerto
+          ref: ${{ needs.source.outputs.commit }}
+          ssh-key: ${{ secrets.CONCERTO_DEPLOY_KEY }}
+          persist-credentials: false
+          path: src
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
+
+      - name: Build for Linux x86_64
+        working-directory: src
+        run: |
+          export CONCERTO_VERSION="$VERSION (${COMMIT:0:7})"
+          cargo build --release --locked -p concerto-cli --target "$TARGET"
+          mkdir -p ../dist
+          cp "target/$TARGET/release/concerto" ../dist/concerto
+          ../dist/concerto --version
+          ../dist/concerto serve --help > /dev/null
+          ldd ../dist/concerto
+
+      - name: Package
+        run: tar -czf "dist/concerto-$VERSION-$TARGET.tar.gz" -C dist concerto
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: concerto-linux
+          path: dist/concerto-*-${{ env.TARGET }}.tar.gz
           if-no-files-found: error
