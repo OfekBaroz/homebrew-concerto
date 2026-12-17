@@ -1,0 +1,106 @@
+# Builds Concerto from the private source for Apple Silicon and Intel, installs it with Homebrew from the
+# tarball, and uploads the tarball and its formula. release.yml publishes them; check.yml only builds.
+name: build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      ref:
+        required: true
+        type: string
+    outputs:
+      commit:
+        description: The OfekBaroz/concerto commit that was built
+        value: ${{ jobs.build.outputs.commit }}
+    secrets:
+      CONCERTO_DEPLOY_KEY:
+        required: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    env:
+      VERSION: ${{ inputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The version must look like 0.1.0-alpha.1, not '$VERSION'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Check out the Concerto source
+        uses: actions/checkout@v7
+        with:
+          repository: OfekBaroz/concerto
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.CONCERTO_DEPLOY_KEY }}
+          persist-credentials: false
+          path: src
+
+      - id: source
+        run: echo "commit=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
+
+      - name: Build for Apple Silicon and Intel
+        working-directory: src
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          export CONCERTO_VERSION="$VERSION (${COMMIT:0:7})"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p concerto-cli --target "$target"
+          done
+          mkdir -p ../dist
+          lipo -create -output ../dist/concerto \
+            target/aarch64-apple-darwin/release/concerto target/x86_64-apple-darwin/release/concerto
+          codesign --force --sign - ../dist/concerto
+          lipo -archs ../dist/concerto
+          ../dist/concerto --version
+
+      - name: Package
+        run: |
+          tarball="concerto-$VERSION-macos.tar.gz"
+          tar -czf "dist/$tarball" -C dist concerto
+          shasum -a 256 "dist/$tarball" | cut -d' ' -f1 > dist/sha256
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$tarball"
+          sh .github/scripts/formula.sh "$VERSION" "$url" "$(cat dist/sha256)" > dist/concerto.rb
+          cat dist/concerto.rb
+
+      - name: Install with Homebrew from the tarball
+        run: |
+          brew tap-new --no-git concerto/check
+          tap="$(brew --repository)/Library/Taps/concerto/homebrew-check"
+          sh .github/scripts/formula.sh "$VERSION" "file://$PWD/dist/concerto-$VERSION-macos.tar.gz" \
+            "$(cat dist/sha256)" > "$tap/Formula/concerto.rb"
+          brew style "$tap/Formula/concerto.rb"
+          brew install concerto/check/concerto
+          brew test concerto/check/concerto
+          concerto --version
+          brew uninstall concerto/check/concerto
+          brew untap concerto/check
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: concerto
+          path: |
+            dist/concerto-*-macos.tar.gz
+            dist/concerto.rb
+          if-no-files-found: error

@@ -1,0 +1,81 @@
+# Releases a build of Concerto to the alpha group:
+#   gh workflow run release -R OfekBaroz/homebrew-concerto -f version=0.1.0-alpha.1
+# It builds OfekBaroz/concerto (main, or -f ref=<branch, tag or commit>), publishes the tarball as release
+# v<version> here, points Formula/concerto.rb at it, and checks that `brew install` gets that version.
+name: release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, like 0.1.0-alpha.1
+        required: true
+      ref:
+        description: The OfekBaroz/concerto branch, tag or commit to build
+        default: main
+
+concurrency: release
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ inputs.version }}
+      ref: ${{ inputs.ref }}
+    secrets: inherit
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ needs.build.outputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: concerto
+          path: dist
+
+      - name: Refuse a version that was already released
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::v$VERSION is already released. Pick the next version."
+            exit 1
+          fi
+
+      - name: Publish the release
+        run: |
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "v$VERSION" "dist/concerto-$VERSION-macos.tar.gz" $prerelease \
+            --target main --title "Concerto $VERSION" --notes "Built from OfekBaroz/concerto@$COMMIT."
+
+      - name: Point the formula at the release
+        run: |
+          mkdir -p Formula
+          cp dist/concerto.rb Formula/concerto.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/concerto.rb
+          git commit -m "concerto $VERSION"
+          git push origin HEAD:main
+
+  verify:
+    needs: publish
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Install the release as a tester would
+        run: |
+          brew install ofekbaroz/concerto/concerto
+          concerto --version | grep -F "concerto $VERSION ("
