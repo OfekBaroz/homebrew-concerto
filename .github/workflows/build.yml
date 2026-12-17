@@ -87,7 +87,11 @@ jobs:
             target/aarch64-apple-darwin/release/concerto target/x86_64-apple-darwin/release/concerto
           codesign --force --sign - ../dist/concerto
           lipo -archs ../dist/concerto
-          ../dist/concerto --version
+          printed=$(../dist/concerto --version)
+          if [[ "$printed" != "concerto $VERSION ("* ]]; then
+            echo "::error::'concerto --version' prints '$printed'. The source must read CONCERTO_VERSION (OfekBaroz/concerto#17)."
+            exit 1
+          fi
 
       - name: Package
         run: |
@@ -161,7 +165,11 @@ jobs:
           cargo build --release --locked -p concerto-cli --target "$TARGET"
           mkdir -p ../dist
           cp "target/$TARGET/release/concerto" ../dist/concerto
-          ../dist/concerto --version
+          printed=$(../dist/concerto --version)
+          if [[ "$printed" != "concerto $VERSION ("* ]]; then
+            echo "::error::'concerto --version' prints '$printed'. The source must read CONCERTO_VERSION (OfekBaroz/concerto#17)."
+            exit 1
+          fi
           ../dist/concerto serve --help > /dev/null
           ldd ../dist/concerto
 
