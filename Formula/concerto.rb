@@ -1,9 +1,9 @@
 class Concerto < Formula
   desc "Version control for music projects, starting with Logic Pro"
   homepage "https://github.com/OfekBaroz/homebrew-concerto"
-  url "https://github.com/OfekBaroz/homebrew-concerto/releases/download/v0.1.0-alpha.3/concerto-0.1.0-alpha.3-macos.tar.gz"
-  version "0.1.0-alpha.3"
-  sha256 "4393fa079f8acb595a20cde273654ec439d0eb7387406a5d34505662859e6883"
+  url "https://github.com/OfekBaroz/homebrew-concerto/releases/download/v0.1.0-alpha.4/concerto-0.1.0-alpha.4-macos.tar.gz"
+  version "0.1.0-alpha.4"
+  sha256 "f3409eb53bc7f9147e8fec071d8f6e6def60413053300ea97ecd1b8ff6e8b0f5"
 
   depends_on :macos
 
