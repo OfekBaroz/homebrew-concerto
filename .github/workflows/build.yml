@@ -99,7 +99,9 @@ jobs:
       - name: Build the Mac app, with that binary inside
         run: |
           CONCERTO_VERSION="$VERSION" CONCERTO_BINARY="$PWD/dist/concerto" src/app/build.sh "$PWD/dist"
-          lipo dist/Concerto.app/Contents/MacOS/Concerto -verify_arch arm64 x86_64
+          for arch in arm64 x86_64; do
+            lipo dist/Concerto.app/Contents/MacOS/Concerto -verify_arch "$arch"
+          done
 
       - name: Package
         run: |
