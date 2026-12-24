@@ -11,7 +11,7 @@ Concerto is in **alpha**. Builds here are for the alpha test group.
 brew install ofekbaroz/concerto/concerto
 ```
 
-Then `concerto --help` lists the commands.
+Then `concerto app` puts Concerto in the menu bar (macOS 14 or later), and `concerto --help` lists the commands.
 
 The first time Concerto opens a song in Logic, macOS asks whether your terminal may control Logic Pro. Choose
 **Allow**. Concerto needs it to reopen the project after a command changes it.
@@ -19,9 +19,11 @@ The first time Concerto opens a song in Logic, macOS asks whether your terminal 
 ## Update and uninstall
 
 ```bash
-brew upgrade concerto
+brew upgrade concerto && concerto app
 brew uninstall concerto
 ```
+
+If you set up the menu bar app, quit it and move Concerto to the Trash from Applications.
 
 ## On a server
 
