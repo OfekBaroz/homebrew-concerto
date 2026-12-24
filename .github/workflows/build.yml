@@ -96,10 +96,15 @@ jobs:
             exit 1
           fi
 
+      - name: Build the Mac app, with that binary inside
+        run: |
+          CONCERTO_VERSION="$VERSION" CONCERTO_BINARY="$PWD/dist/concerto" src/app/build.sh "$PWD/dist"
+          lipo dist/Concerto.app/Contents/MacOS/Concerto -verify_arch arm64 x86_64
+
       - name: Package
         run: |
           tarball="concerto-$VERSION-macos.tar.gz"
-          tar -czf "dist/$tarball" -C dist concerto
+          tar -czf "dist/$tarball" -C dist concerto Concerto.app
           shasum -a 256 "dist/$tarball" | cut -d' ' -f1 > dist/sha256
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$tarball"
           sh .github/scripts/formula.sh "$VERSION" "$url" "$(cat dist/sha256)" > dist/concerto.rb
@@ -115,6 +120,9 @@ jobs:
           brew install concerto/check/concerto
           brew test concerto/check/concerto
           concerto --version
+          CONCERTO_APPLICATIONS="$RUNNER_TEMP/Applications" concerto app
+          sleep 5
+          pgrep -f "$RUNNER_TEMP/Applications/Concerto.app/Contents/MacOS/Concerto"
           brew uninstall concerto/check/concerto
           brew untap concerto/check
 

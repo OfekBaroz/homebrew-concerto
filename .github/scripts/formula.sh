@@ -14,10 +14,19 @@ class Concerto < Formula
 
   def install
     bin.install "concerto"
+    prefix.install "Concerto.app"
+  end
+
+  def caveats
+    <<~TEXT
+      Concerto also has a menu bar app. To set it up, or update it to this version:
+        concerto app
+    TEXT
   end
 
   test do
     assert_match version.to_s, shell_output("#{bin}/concerto --version")
+    system "codesign", "--verify", "--deep", "--strict", prefix/"Concerto.app"
   end
 end
 EOF
